@@ -353,7 +353,8 @@ app.post("/comments", async (req, res) => {
   }
 });
 
-// ✅ Get comments by postId
+
+//  Get comments by postId 
 app.get("/comments/:postId", async (req, res) => {
   try {
     const postId = req.params.postId;
@@ -406,6 +407,7 @@ app.patch("/posts/vote/:id", async (req, res) => {
 // like comment end **
 
 
+
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
     console.log("Connected to MongoDB");
@@ -416,12 +418,13 @@ app.patch("/posts/vote/:id", async (req, res) => {
 
 run().catch(console.dir);
 
-// ✅ Root Route
+//  Root Route
 app.get("/", (req, res) => {
   res.send("Pet Management Platform Server is running");
 });
 
-// ✅ Start Server
+
+//  Start Server
 app.listen(port, () => {
   console.log(`🚀 Server is running on port ${port}`);
 });
