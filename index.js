@@ -32,19 +32,20 @@ async function run() {
     const commentsCollection = db.collection("comments");
     const announcementsCollection = db.collection("announcements");
 
-
-
-
-      // ✅ ✅ ✅ New: Save user to database on registration
+    // ✅ ✅ ✅ New: Save user to database on registration
     app.post("/users", async (req, res) => {
       try {
         const user = req.body;
         if (!user?.email || !user?.name) {
-          return res.status(400).json({ message: "Missing required user info" });
+          return res
+            .status(400)
+            .json({ message: "Missing required user info" });
         }
 
         // Optional: check if user already exists
-        const existingUser = await usersCollection.findOne({ email: user.email });
+        const existingUser = await usersCollection.findOne({
+          email: user.email,
+        });
         if (existingUser) {
           return res.status(409).json({ message: "User already exists" });
         }
@@ -216,108 +217,186 @@ async function run() {
       }
     });
 
-    
+    // ✅ Announcements 
+   
 
-// ✅ Announcements Routes
-// Announcements Routes
+    // GET /announcements - fetch all announcements sorted by createdAt desc
+    app.get("/announcements", async (req, res) => {
+      try {
+        const announcements = await announcementsCollection
+          .find({})
+          .sort({ createdAt: -1 })
+          .toArray();
 
-// GET /announcements - fetch all announcements sorted by createdAt desc
-app.get("/announcements", async (req, res) => {
+      
+
+        res.status(200).json(announcements);
+      } catch (err) {
+        console.error(err);
+        res
+          .status(500)
+          .json({ message: "Server error fetching announcements" });
+      }
+    });
+
+    // POST /announcements - create new announcement
+    app.post("/announcements", async (req, res) => {
+      try {
+        const { authorName, authorImage, title, description, createdAt } =
+          req.body;
+
+        if (!authorName || !title || !description) {
+          return res.status(400).json({ message: "Missing required fields" });
+        }
+
+        const newAnnouncement = {
+          authorName,
+          authorImage: authorImage || "", // optional
+          title,
+          description,
+          createdAt: createdAt ? new Date(createdAt) : new Date(),
+        };
+
+        const result = await announcementsCollection.insertOne(newAnnouncement);
+
+        res
+          .status(201)
+          .json({ insertedId: result.insertedId, ...newAnnouncement });
+      } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Server error creating announcement" });
+      }
+    });
+
+    // DELETE /announcements/:id - delete announcement by id
+    app.delete("/announcements/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid ID" });
+        }
+
+        const result = await announcementsCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Announcement not found" });
+        }
+
+        res.status(200).json({ message: "Announcement deleted" });
+      } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Server error deleting announcement" });
+      }
+    });
+
+    // PUT /announcements/:id - update announcement by id
+    app.put("/announcements/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid ID" });
+        }
+
+        const { title, description } = req.body;
+
+        if (!title || !description) {
+          return res.status(400).json({ message: "Missing required fields" });
+        }
+
+        const result = await announcementsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { title, description } }
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Announcement not found" });
+        }
+
+        res.status(200).json({ message: "Announcement updated successfully" });
+      } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Server error updating announcement" });
+      }
+    });
+// ✅ Announcements end
+  
+
+// ✅ Add a comment
+app.post("/comments", async (req, res) => {
   try {
-    const announcements = await announcementsCollection
-      .find({})
+    const comment = req.body;
+
+    if (!comment?.postId || !comment?.text || !comment?.authorEmail) {
+      return res.status(400).json({ message: "Missing required comment data" });
+    }
+
+    const newComment = {
+      ...comment,
+      createdAt: new Date(),
+    };
+
+    const result = await commentsCollection.insertOne(newComment);
+    const inserted = await commentsCollection.findOne({ _id: result.insertedId });
+
+    res.status(201).json(inserted);
+  } catch (error) {
+    console.error("Error adding comment:", error);
+    res.status(500).json({ message: "Failed to add comment" });
+  }
+});
+
+// ✅ Get comments by postId
+app.get("/comments/:postId", async (req, res) => {
+  try {
+    const postId = req.params.postId;
+    const comments = await commentsCollection
+      .find({ postId: postId })
       .sort({ createdAt: -1 })
       .toArray();
 
-    // নিশ্চিত হও createdAt Date টাইপেই আছে, তবে MongoDB তে Date থাকলে এখানে ঠিক আসবে
-    // তোমার frontend এ moment(createdAt).fromNow() ঠিক কাজ করবে
-
-    res.status(200).json(announcements);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error fetching announcements" });
+    res.status(200).json(comments); // Empty array [] if none
+  } catch (error) {
+    console.error("Error fetching comments:", error);
+    res.status(500).json({ message: "Failed to fetch comments" });
   }
 });
+app.patch("/posts/vote/:id", async (req, res) => {
+  const { id } = req.params;
+  const { userId, voteType } = req.body;
 
-// POST /announcements - create new announcement
-app.post("/announcements", async (req, res) => {
-  try {
-    const { authorName, authorImage, title, description, createdAt } = req.body;
-
-    if (!authorName || !title || !description) {
-      return res.status(400).json({ message: "Missing required fields" });
-    }
-
-    const newAnnouncement = {
-      authorName,
-      authorImage: authorImage || "", // optional
-      title,
-      description,
-      createdAt: createdAt ? new Date(createdAt) : new Date(),
-    };
-
-    const result = await announcementsCollection.insertOne(newAnnouncement);
-
-    res.status(201).json({ insertedId: result.insertedId, ...newAnnouncement });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error creating announcement" });
+  if (!userId || !["up", "down"].includes(voteType)) {
+    return res.status(400).json({ error: "Invalid vote data" });
   }
-});
 
-// DELETE /announcements/:id - delete announcement by id
-app.delete("/announcements/:id", async (req, res) => {
-  try {
-    const id = req.params.id;
-    if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: "Invalid ID" });
-    }
+  const post = await postsCollection.findOne({ _id: new ObjectId(id) });
+  if (!post) return res.status(404).send({ error: "Post not found" });
 
-    const result = await announcementsCollection.deleteOne({ _id: new ObjectId(id) });
+  const votes = post.votes || {};
+  const currentVote = votes[userId];
 
-    if (result.deletedCount === 0) {
-      return res.status(404).json({ message: "Announcement not found" });
-    }
-
-    res.status(200).json({ message: "Announcement deleted" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error deleting announcement" });
+  if (currentVote === voteType) {
+    delete votes[userId];
+  } else {
+    votes[userId] = voteType;
   }
+
+  await postsCollection.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { votes } }
+  );
+
+  const upVoteCount = Object.values(votes).filter(v => v === "up").length;
+  const downVoteCount = Object.values(votes).filter(v => v === "down").length;
+
+  res.send({
+    upVote: upVoteCount,
+    downVote: downVoteCount,
+    userVote: votes[userId] || null,
+  });
 });
-
-// PUT /announcements/:id - update announcement by id
-app.put("/announcements/:id", async (req, res) => {
-  try {
-    const id = req.params.id;
-
-    if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ message: "Invalid ID" });
-    }
-
-    const { title, description } = req.body;
-
-    if (!title || !description) {
-      return res.status(400).json({ message: "Missing required fields" });
-    }
-
-    const result = await announcementsCollection.updateOne(
-      { _id: new ObjectId(id) },
-      { $set: { title, description } }
-    );
-
-    if (result.matchedCount === 0) {
-      return res.status(404).json({ message: "Announcement not found" });
-    }
-
-    res.status(200).json({ message: "Announcement updated successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error updating announcement" });
-  }
-});
-
-
 
 
     // ✅ MongoDB Connected
