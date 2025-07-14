@@ -673,6 +673,171 @@ app.post('/users', async (req, res) => {
       }
     });
 
+  // GET /users - Search, filter, pagination
+router.get('/users', async (req, res) => {
+  try {
+    const search = req.query.search || '';
+    const showBanned = req.query.banned === 'true';
+    const role = req.query.role || 'All';
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const query = {
+      ...(search && {
+        $or: [
+          { name: { $regex: search, $options: 'i' } },
+          { email: { $regex: search, $options: 'i' } },
+        ],
+      }),
+      ...(showBanned ? {} : { status: { $ne: 'Banned' } }),
+      ...(role !== 'All' ? { role: role.toLowerCase() } : {}),
+    };
+
+    const usersList = await users.find(query)
+      .sort({ created_at: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+
+    const total = await users.countDocuments(query);
+
+    res.send({ users: usersList, total });
+  } catch (error) {
+    console.error('GET /users error:', error);
+    res.status(500).json({ message: 'Server error fetching users' });
+  }
+});
+
+// ✅ Make / Remove Admin
+router.patch('/users/admin/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await users.updateOne({ _id: new ObjectId(id) }, { $set: { role: 'admin' } });
+    if (result.modifiedCount > 0) return res.json({ success: true });
+    res.status(400).json({ message: 'User not updated' });
+  } catch (e) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+
+// 🚫 Ban / ✅ Restore
+router.patch('/users/ban/:id', async (req, res) => {
+  try {
+    const result = await users.updateOne({ _id: new ObjectId(id) },
+      { $set: { status: 'Banned' } }
+    );
+    if (result.modifiedCount > 0) return res.json({ success: true });
+    res.status(400).json({ message: 'User not banned' });
+  } catch (e) { /* … */ }
+});
+router.patch('/users/restore/:id', async (req, res) => {
+  try {
+    const result = await users.updateOne({ _id: new ObjectId(id) },
+      { $set: { status: 'Active' } }
+    );
+    if (result.modifiedCount > 0) return res.json({ success: true });
+    res.status(400).json({ message: 'User not restored' });
+  } catch (e) { /* … */ }
+});
+
+// 🔐 Lock/Unlock রিড কার্যকারিতা
+router.patch('/users/lock/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await users.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { locked: true } }
+    );
+    if (result.modifiedCount > 0) return res.json({ success: true });
+    res.status(400).json({ message: 'User not locked' });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: 'Server error locking user' });
+  }
+});
+
+router.patch('/users/unlock/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await users.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { locked: false } }
+    );
+    if (result.modifiedCount > 0) return res.json({ success: true });
+    res.status(400).json({ message: 'User not unlocked' });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: 'Server error unlocking user' });
+  }
+});
+
+router.get('/users/activity/:id', async (req, res)=> {
+  const u = await users.findOne({ _id:new ObjectId(req.params.id) });
+  // posts collection থেকে count করতে পারো
+  res.json({
+    name: u.name,
+    last_log_in: u.last_log_in,
+    last_profile_update: u.profile_updated_at,
+    total_posts: await posts.countDocuments({ userId: u._id }),
+    last_logout: u.last_logout,
+  });
+});
+
+
+// Add or Update User on login/registration
+// router.post('/users', async (req, res) => {
+//   try {
+//     const user = req.body;
+//     if (!user?.email || !user?.name) {
+//       return res.status(400).json({ message: 'Missing required user info' });
+//     }
+
+//     const update = {
+//       $setOnInsert: {
+//         name: user.name,
+//         photo: user.photo || '',
+//         role: 'user',
+//         status: 'Active',
+//         subscription: 'Free',
+//         created_at: new Date(),
+//         locked: false,
+//       },
+//       $set: {
+//         last_log_in: new Date(),
+//       },
+//     };
+
+//     const result = await users.updateOne(
+//       { email: user.email },
+//       update,
+//       { upsert: true }
+//     );
+
+//     res.send(result);
+//   } catch (error) {
+//     console.error('POST /users error:', error);
+//     res.status(500).json({ message: 'Server error adding/updating user' });
+//   }
+// });
+
+// // Update user info by email
+// router.patch('/users/:email', async (req, res) => {
+//   try {
+//     const email = req.params.email;
+//     const data = req.body;
+//     const result = await users.updateOne({ email }, { $set: data });
+//     res.send(result);
+//   } catch (error) {
+//     console.error('PATCH /users/:email error:', error);
+//     res.status(500).json({ message: 'Server error updating user info' });
+//   }
+// });
+
+
+
+
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
     console.log("Connected to MongoDB");
