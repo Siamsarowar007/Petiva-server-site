@@ -120,7 +120,10 @@ async function run() {
       }
     });
 
-    // ✅ Get Recent Posts by Email with Limit
+
+    
+    // ✅ Get Recent Posts by Email with Limit 
+
     app.get("/recent", async (req, res) => {
       const email = req.query.email;
       const limit = parseInt(req.query.limit) || 3;
@@ -172,6 +175,7 @@ async function run() {
         console.error(error);
         res.status(500).json({ message: "Failed to load post" });
       }
+
     });
 
     // ✅ Delete Post by ID
@@ -240,6 +244,7 @@ async function run() {
     });
 
     // POST /announcements - create new announcement
+
     app.post("/announcements", async (req, res) => {
       try {
         const { authorName, authorImage, title, description, createdAt } =
@@ -268,7 +273,7 @@ async function run() {
       }
     });
 
-    // DELETE /announcements/:id - delete announcement by id
+    // DELETE /announcements/:id - delete announcement by id 
     app.delete("/announcements/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -397,6 +402,8 @@ app.patch("/posts/vote/:id", async (req, res) => {
     userVote: votes[userId] || null,
   });
 });
+
+// like comment end **
 
 
     // ✅ MongoDB Connected
