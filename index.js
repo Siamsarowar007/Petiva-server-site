@@ -30,33 +30,55 @@ async function run() {
     const usersCollection = db.collection("users");
     const postsCollection = db.collection("posts");
     const commentsCollection = db.collection("comments");
+    const reportsCollection = db.collection("reports");
     const announcementsCollection = db.collection("announcements");
 
     // ✅ ✅ ✅ New: Save user to database on registration
-    app.post("/users", async (req, res) => {
+        app.post("/users", async (req, res) => {
       try {
         const user = req.body;
         if (!user?.email || !user?.name) {
-          return res
-            .status(400)
-            .json({ message: "Missing required user info" });
+          return res.status(400).json({ message: "Missing required user info" });
         }
 
-        // Optional: check if user already exists
-        const existingUser = await usersCollection.findOne({
-          email: user.email,
-        });
+        const existingUser = await usersCollection.findOne({ email: user.email });
         if (existingUser) {
           return res.status(409).json({ message: "User already exists" });
         }
 
-        const result = await usersCollection.insertOne(user);
+        const newUser = {
+          ...user,
+          joinedAt: new Date(),
+        };
+
+        const result = await usersCollection.insertOne(newUser);
         res.status(201).json({ insertedId: result.insertedId });
       } catch (error) {
-        console.error(error);
+        console.error("Save user error:", error);
         res.status(500).json({ message: "Failed to save user" });
       }
     });
+
+    // Express + MongoDB
+app.post('/users', async (req, res) => {
+    const user = req.body;
+    const query = { email: user.email };
+    const update = {
+        $setOnInsert: {
+            name: user.name,
+            photo: user.photo,
+            role: 'user',
+            created_at: user.created_at,
+        },
+        $set: {
+            last_log_in: user.last_log_in
+        }
+    };
+    const options = { upsert: true };
+    const result = await usersCollection.updateOne(query, update, options);
+    res.send(result);
+});
+
 
     // ✅ Add Post
     app.post("/posts", async (req, res) => {
@@ -470,23 +492,186 @@ async function run() {
       }
     });
     app.patch("/users/:email", async (req, res) => {
-  const email = req.params.email;
-  const updatedData = req.body;
+      const email = req.params.email;
+      const updatedData = req.body;
 
-  try {
-    const result = await usersCollection.updateOne(
-      { email },
-      { $set: updatedData },
-      { upsert: false }
-    );
+      try {
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: updatedData },
+          { upsert: false }
+        );
 
-    res.json({ message: "User updated", matched: result.matchedCount });
-  } catch (error) {
-    console.error("User update error:", error);
-    res.status(500).json({ message: "Failed to update user" });
-  }
-});
+        res.json({ message: "User updated", matched: result.matchedCount });
+      } catch (error) {
+        console.error("User update error:", error);
+        res.status(500).json({ message: "Failed to update user" });
+      }
+    });
 
+    // 1. Get users with optional server-side username search (by name)
+    app.get("/users", async (req, res) => {
+      try {
+        const search = req.query.search || "";
+        const query = search ? { name: { $regex: search, $options: "i" } } : {};
+        const users = await usersCollection.find(query).toArray();
+        res.json(users);
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to fetch users" });
+      }
+    });
+
+    // 2. Make a user admin by email (PATCH)
+    app.patch("/users/make-admin/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { isAdmin: true } }
+        );
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "User not found" });
+        }
+        res.json({ message: "User promoted to admin" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to update user role" });
+      }
+    });
+
+    // 3. Get all comments (for CommentManage)
+    app.get("/comments/all", async (req, res) => {
+      try {
+        const comments = await commentsCollection
+          .find()
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.json(comments);
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to fetch comments" });
+      }
+    });
+
+    // 4. Delete a comment by id
+    app.delete("/comments/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid comment ID" });
+        }
+        const result = await commentsCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Comment not found" });
+        }
+        res.json({ message: "Comment deleted successfully" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to delete comment" });
+      }
+    });
+
+    // 5. Reported Comments / Activities - get all reports
+    app.get("/reports", async (req, res) => {
+      try {
+        const reports = await reportsCollection
+          .find()
+          .sort({ reportedAt: -1 })
+          .toArray();
+        res.json(reports);
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to fetch reports" });
+      }
+    });
+
+    // 6. Delete a report by id
+    app.delete("/reports/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid report ID" });
+        }
+        const result = await reportsCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Report not found" });
+        }
+        res.json({ message: "Report deleted successfully" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to delete report" });
+      }
+    });
+
+    // 7. Update a report - for example mark resolved or warn user
+    app.patch("/reports/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const { status, actionTaken } = req.body; // example fields
+
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).json({ message: "Invalid report ID" });
+        }
+
+        const updateDoc = {};
+        if (status) updateDoc.status = status; // e.g. "resolved", "pending"
+        if (actionTaken) updateDoc.actionTaken = actionTaken;
+
+        const result = await reportsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: updateDoc }
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Report not found" });
+        }
+
+        res.json({ message: "Report updated successfully" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to update report" });
+      }
+    });
+
+    // 8. (Optional) Warn / Block user by email - example endpoints
+    app.patch("/users/warn/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { warned: true } }
+        );
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "User not found" });
+        }
+        res.json({ message: "User warned successfully" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to warn user" });
+      }
+    });
+
+    app.patch("/users/block/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { blocked: true } }
+        );
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "User not found" });
+        }
+        res.json({ message: "User blocked successfully" });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to block user" });
+      }
+    });
 
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
@@ -507,3 +692,6 @@ app.get("/", (req, res) => {
 app.listen(port, () => {
   console.log(`🚀 Server is running on port ${port}`);
 });
+
+
+
