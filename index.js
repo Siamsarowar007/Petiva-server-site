@@ -57,6 +57,7 @@ async function run() {
         res.status(500).json({ message: "Failed to save user" });
       }
     });
+
     // ✅ Add Post
     app.post("/posts", async (req, res) => {
       try {
@@ -120,9 +121,7 @@ async function run() {
       }
     });
 
-
-    
-    // ✅ Get Recent Posts by Email with Limit 
+    // ✅ Get Recent Posts by Email with Limit
 
     app.get("/recent", async (req, res) => {
       const email = req.query.email;
@@ -175,7 +174,6 @@ async function run() {
         console.error(error);
         res.status(500).json({ message: "Failed to load post" });
       }
-
     });
 
     // ✅ Delete Post by ID
@@ -221,8 +219,7 @@ async function run() {
       }
     });
 
-    // ✅ Announcements 
-   
+    // ✅ Announcements
 
     // GET /announcements - fetch all announcements sorted by createdAt desc
     app.get("/announcements", async (req, res) => {
@@ -231,8 +228,6 @@ async function run() {
           .find({})
           .sort({ createdAt: -1 })
           .toArray();
-
-      
 
         res.status(200).json(announcements);
       } catch (err) {
@@ -273,7 +268,7 @@ async function run() {
       }
     });
 
-    // DELETE /announcements/:id - delete announcement by id 
+    // DELETE /announcements/:id - delete announcement by id
     app.delete("/announcements/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -326,86 +321,171 @@ async function run() {
         res.status(500).json({ message: "Server error updating announcement" });
       }
     });
-// ✅ Announcements end
-  
+    // ✅ Announcements end
 
-// ✅ Add a comment
-app.post("/comments", async (req, res) => {
+    // ✅ Add a comment
+    app.post("/comments", async (req, res) => {
+      try {
+        const comment = req.body;
+
+        if (!comment?.postId || !comment?.text || !comment?.authorEmail) {
+          return res
+            .status(400)
+            .json({ message: "Missing required comment data" });
+        }
+
+        const newComment = {
+          ...comment,
+          createdAt: new Date(),
+        };
+
+        const result = await commentsCollection.insertOne(newComment);
+        const inserted = await commentsCollection.findOne({
+          _id: result.insertedId,
+        });
+
+        res.status(201).json(inserted);
+      } catch (error) {
+        console.error("Error adding comment:", error);
+        res.status(500).json({ message: "Failed to add comment" });
+      }
+    });
+
+    //  Get comments by postId
+    app.get("/comments/:postId", async (req, res) => {
+      try {
+        const postId = req.params.postId;
+        const comments = await commentsCollection
+          .find({ postId: postId })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        res.status(200).json(comments); // Empty array [] if none
+      } catch (error) {
+        console.error("Error fetching comments:", error);
+        res.status(500).json({ message: "Failed to fetch comments" });
+      }
+    });
+    app.patch("/posts/vote/:id", async (req, res) => {
+      const { id } = req.params;
+      const { userId, voteType } = req.body;
+
+      if (!userId || !["up", "down"].includes(voteType)) {
+        return res.status(400).json({ error: "Invalid vote data" });
+      }
+
+      const post = await postsCollection.findOne({ _id: new ObjectId(id) });
+      if (!post) return res.status(404).send({ error: "Post not found" });
+
+      const votes = post.votes || {};
+      const currentVote = votes[userId];
+
+      if (currentVote === voteType) {
+        delete votes[userId];
+      } else {
+        votes[userId] = voteType;
+      }
+
+      await postsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { votes } }
+      );
+
+      const upVoteCount = Object.values(votes).filter((v) => v === "up").length;
+      const downVoteCount = Object.values(votes).filter(
+        (v) => v === "down"
+      ).length;
+
+      res.send({
+        upVote: upVoteCount,
+        downVote: downVoteCount,
+        userVote: votes[userId] || null,
+      });
+    });
+
+    // like comment end **
+
+    // ✅ Get total posts and comments for a user
+    app.get("/user-stats", async (req, res) => {
+      const email = req.query.email;
+      if (!email) return res.status(400).json({ message: "Email is required" });
+
+      try {
+        const totalPosts = await postsCollection.countDocuments({
+          authorEmail: email,
+        });
+        const totalComments = await commentsCollection.countDocuments({
+          authorEmail: email,
+        });
+
+        res.json({ totalPosts, totalComments });
+      } catch (error) {
+        console.error("User stats error:", error);
+        res.status(500).json({ message: "Failed to fetch user stats" });
+      }
+    });
+
+    // ✅ Get user by email (to get joinedAt date)
+    app.get("/users/:email", async (req, res) => {
+      const email = req.params.email;
+
+      try {
+        const user = await usersCollection.findOne({ email });
+        if (!user) {
+          return res.status(404).json({ message: "User not found" });
+        }
+        res.json(user);
+      } catch (err) {
+        console.error("Fetch user error:", err);
+        res.status(500).json({ message: "Failed to fetch user" });
+      }
+    });
+    // ✅ Create user with joinedAt date
+    app.post("/users", async (req, res) => {
+      try {
+        const user = req.body;
+        if (!user?.email || !user?.name) {
+          return res
+            .status(400)
+            .json({ message: "Missing required user info" });
+        }
+
+        const existingUser = await usersCollection.findOne({
+          email: user.email,
+        });
+        if (existingUser) {
+          return res.status(409).json({ message: "User already exists" });
+        }
+
+        const newUser = {
+          ...user,
+          joinedAt: new Date(), // ✅ add joined date
+        };
+
+        const result = await usersCollection.insertOne(newUser);
+        res.status(201).json({ insertedId: result.insertedId });
+      } catch (error) {
+        console.error("Save user error:", error);
+        res.status(500).json({ message: "Failed to save user" });
+      }
+    });
+    app.patch("/users/:email", async (req, res) => {
+  const email = req.params.email;
+  const updatedData = req.body;
+
   try {
-    const comment = req.body;
+    const result = await usersCollection.updateOne(
+      { email },
+      { $set: updatedData },
+      { upsert: false }
+    );
 
-    if (!comment?.postId || !comment?.text || !comment?.authorEmail) {
-      return res.status(400).json({ message: "Missing required comment data" });
-    }
-
-    const newComment = {
-      ...comment,
-      createdAt: new Date(),
-    };
-
-    const result = await commentsCollection.insertOne(newComment);
-    const inserted = await commentsCollection.findOne({ _id: result.insertedId });
-
-    res.status(201).json(inserted);
+    res.json({ message: "User updated", matched: result.matchedCount });
   } catch (error) {
-    console.error("Error adding comment:", error);
-    res.status(500).json({ message: "Failed to add comment" });
+    console.error("User update error:", error);
+    res.status(500).json({ message: "Failed to update user" });
   }
 });
-
-
-//  Get comments by postId 
-app.get("/comments/:postId", async (req, res) => {
-  try {
-    const postId = req.params.postId;
-    const comments = await commentsCollection
-      .find({ postId: postId })
-      .sort({ createdAt: -1 })
-      .toArray();
-
-    res.status(200).json(comments); // Empty array [] if none
-  } catch (error) {
-    console.error("Error fetching comments:", error);
-    res.status(500).json({ message: "Failed to fetch comments" });
-  }
-});
-app.patch("/posts/vote/:id", async (req, res) => {
-  const { id } = req.params;
-  const { userId, voteType } = req.body;
-
-  if (!userId || !["up", "down"].includes(voteType)) {
-    return res.status(400).json({ error: "Invalid vote data" });
-  }
-
-  const post = await postsCollection.findOne({ _id: new ObjectId(id) });
-  if (!post) return res.status(404).send({ error: "Post not found" });
-
-  const votes = post.votes || {};
-  const currentVote = votes[userId];
-
-  if (currentVote === voteType) {
-    delete votes[userId];
-  } else {
-    votes[userId] = voteType;
-  }
-
-  await postsCollection.updateOne(
-    { _id: new ObjectId(id) },
-    { $set: { votes } }
-  );
-
-  const upVoteCount = Object.values(votes).filter(v => v === "up").length;
-  const downVoteCount = Object.values(votes).filter(v => v === "down").length;
-
-  res.send({
-    upVote: upVoteCount,
-    downVote: downVoteCount,
-    userVote: votes[userId] || null,
-  });
-});
-
-// like comment end **
-
 
 
     // ✅ MongoDB Connected
@@ -422,7 +502,6 @@ run().catch(console.dir);
 app.get("/", (req, res) => {
   res.send("Pet Management Platform Server is running");
 });
-
 
 //  Start Server
 app.listen(port, () => {
