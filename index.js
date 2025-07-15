@@ -1,19 +1,19 @@
-// 📦 Dependencies
+//  Dependencies
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
-// 🔐 Config
+//  Config
 dotenv.config();
 const app = express();
 const port = process.env.PORT || 5000;
 
-// 🛡️ Middleware
+//  Middleware
 app.use(cors());
 app.use(express.json());
 
-// 🌐 MongoDB Connection URI
+//  MongoDB Connection URI
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.soctnyt.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 const client = new MongoClient(uri, {
   serverApi: {
@@ -32,8 +32,10 @@ async function run() {
     const commentsCollection = db.collection("comments");
     const reportsCollection = db.collection("reports");
     const announcementsCollection = db.collection("announcements");
+    const tagsCollection = db.collection("tags");
 
-    // ✅ ✅ ✅ New: Save user to database on registration
+
+    // Save user to database on registration
     app.post("/users", async (req, res) => {
       try {
         const user = req.body;
@@ -341,9 +343,9 @@ async function run() {
         res.status(500).json({ message: "Server error updating announcement" });
       }
     });
-    // ✅ Announcements end
+    // ** Announcements end**
 
-    // ✅ Add a comment
+    //  Add a comment
     app.post("/comments", async (req, res) => {
       try {
         const comment = req.body;
@@ -380,7 +382,7 @@ async function run() {
           .sort({ createdAt: -1 })
           .toArray();
 
-        res.status(200).json(comments); // Empty array [] if none
+        res.status(200).json(comments);
       } catch (error) {
         console.error("Error fetching comments:", error);
         res.status(500).json({ message: "Failed to fetch comments" });
@@ -423,7 +425,7 @@ async function run() {
       });
     });
 
-    // like comment end **
+    // ***like comment end **
 
     // ✅ Get total posts and comments for a user
     app.get("/user-stats", async (req, res) => {
@@ -479,7 +481,7 @@ async function run() {
 
         const newUser = {
           ...user,
-          joinedAt: new Date(), // ✅ add joined date
+          joinedAt: new Date(), 
         };
 
         const result = await usersCollection.insertOne(newUser);
@@ -610,14 +612,14 @@ async function run() {
     app.patch("/reports/:id", async (req, res) => {
       try {
         const id = req.params.id;
-        const { status, actionTaken } = req.body; // example fields
+        const { status, actionTaken } = req.body; 
 
         if (!ObjectId.isValid(id)) {
           return res.status(400).json({ message: "Invalid report ID" });
         }
 
         const updateDoc = {};
-        if (status) updateDoc.status = status; // e.g. "resolved", "pending"
+        if (status) updateDoc.status = status; 
         if (actionTaken) updateDoc.actionTaken = actionTaken;
 
         const result = await reportsCollection.updateOne(
@@ -671,42 +673,7 @@ async function run() {
       }
     });
 
-    // GET /users - Search, filter, pagination
-    // router.get("/users", async (req, res) => {
-    //   try {
-    //     const search = req.query.search || "";
-    //     const showBanned = req.query.banned === "true";
-    //     const role = req.query.role || "All";
-    //     const page = parseInt(req.query.page) || 1;
-    //     const limit = parseInt(req.query.limit) || 10;
-    //     const skip = (page - 1) * limit;
-
-    //     const query = {
-    //       ...(search && {
-    //         $or: [
-    //           { name: { $regex: search, $options: "i" } },
-    //           { email: { $regex: search, $options: "i" } },
-    //         ],
-    //       }),
-    //       ...(showBanned ? {} : { status: { $ne: "Banned" } }),
-    //       ...(role !== "All" ? { role: role.toLowerCase() } : {}),
-    //     };
-
-    //     const usersList = await users
-    //       .find(query)
-    //       .sort({ created_at: -1 })
-    //       .skip(skip)
-    //       .limit(limit)
-    //       .toArray();
-
-    //     const total = await users.countDocuments(query);
-
-    //     res.send({ users: usersList, total });
-    //   } catch (error) {
-    //     console.error("GET /users error:", error);
-    //     res.status(500).json({ message: "Server error fetching users" });
-    //   }
-    // });
+  
 
 
     app.get("/users", async (req, res) => {
@@ -815,55 +782,166 @@ app.get("/users/activity/:id", async (req, res) => {
   res.send(user);
 });
 
+      //  ****end
 
-    // Add or Update User on login/registration
-    // router.post('/users', async (req, res) => {
-    //   try {
-    //     const user = req.body;
-    //     if (!user?.email || !user?.name) {
-    //       return res.status(400).json({ message: 'Missing required user info' });
-    //     }
+// report delete
+app.delete("/reports/:id", async (req, res) => {
+  const { id } = req.params;
 
-    //     const update = {
-    //       $setOnInsert: {
-    //         name: user.name,
-    //         photo: user.photo || '',
-    //         role: 'user',
-    //         status: 'Active',
-    //         subscription: 'Free',
-    //         created_at: new Date(),
-    //         locked: false,
-    //       },
-    //       $set: {
-    //         last_log_in: new Date(),
-    //       },
-    //     };
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).json({ message: "Invalid report ID." });
+  }
 
-    //     const result = await users.updateOne(
-    //       { email: user.email },
-    //       update,
-    //       { upsert: true }
-    //     );
+  try {
+    const result = await reportsCollection.deleteOne({ _id: new ObjectId(id) });
 
-    //     res.send(result);
-    //   } catch (error) {
-    //     console.error('POST /users error:', error);
-    //     res.status(500).json({ message: 'Server error adding/updating user' });
-    //   }
-    // });
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Report not found." });
+    }
 
-    // // Update user info by email
-    // router.patch('/users/:email', async (req, res) => {
-    //   try {
-    //     const email = req.params.email;
-    //     const data = req.body;
-    //     const result = await users.updateOne({ email }, { $set: data });
-    //     res.send(result);
-    //   } catch (error) {
-    //     console.error('PATCH /users/:email error:', error);
-    //     res.status(500).json({ message: 'Server error updating user info' });
-    //   }
-    // });
+    res.json({ message: "Report deleted." });
+  } catch (err) {
+    console.error("Failed to delete report:", err);
+    res.status(500).json({ message: "Failed to delete the report." });
+  }
+});
+
+// GET /report
+app.post("/comments/report", async (req, res) => {
+  const { commentId, commentText, commenterEmail, reporterEmail, reason } = req.body;
+
+  if (!commentId || !reason || !reporterEmail || !commentText || !commenterEmail) {
+    return res.status(400).json({ message: "Missing required fields" });
+  }
+
+  const report = {
+    commentId,
+    commentText,
+    commenterEmail,
+    reporterEmail,
+    reason,
+    reportedAt: new Date(),
+    status: "Pending",
+  };
+
+  const result = await reportsCollection.insertOne(report);
+  res.status(201).json({ message: "Report submitted", id: result.insertedId });
+});
+
+    // ১. GET /reports - 
+app.get("/reports", async (req, res) => {
+  try {
+    const reports = await reportsCollection.find({}).toArray();
+    res.json(reports);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "There was a problem fetching the report." });
+
+  }
+});
+
+
+const { ObjectId } = require("mongodb");
+
+// DELETE /comments/:commentId
+app.delete("/comments/:commentId", async (req, res) => {
+  const { commentId } = req.params;
+
+  // ObjectId validation
+  if (!ObjectId.isValid(commentId)) {
+    return res.status(400).json({ message: "Invalid comment ID." });
+  }
+
+  try {
+  
+    const result = await commentsCollection.deleteOne({ _id: new ObjectId(commentId) });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Comment not found." });
+    }
+    await reportsCollection.deleteMany({ commentId });
+
+    res.json({ message: "Comment deleted successfully." });
+  } catch (err) {
+    console.error("Failed to delete comment:", err);
+    res.status(500).json({ message: "Failed to delete the comment." });
+  }
+});
+
+// ৩. PATCH /users/ban-by-email/:email - 
+
+app.patch("/users/ban-by-email/:email", async (req, res) => {
+  const { email } = req.params;
+  try {
+    const result = await usersCollection.updateOne(
+      { email },
+      { $set: { status: "Banned" } }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    res.json({ message: `${email} has been banned.` });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to ban the user." });
+  }
+});
+
+
+// Admin Profile Info
+
+app.get("/auth/me", async (req, res) => {
+  const email = req.query.email;
+  if (!email) {
+    return res.status(400).json({ message: "Email is required" });
+  }
+
+  const user = await usersCollection.findOne({ email });
+  if (!user) return res.status(404).json({ message: "User not found" });
+
+  res.json({
+    name: user.name || "Admin",
+    email: user.email,
+    image: user.image || "",
+  });
+});
+
+// Count all posts
+app.get("/posts/count", async (req, res) => {
+  const count = await postsCollection.estimatedDocumentCount();
+  res.json({ count });
+});
+
+// Count all comments
+app.get("/comments/count", async (req, res) => {
+  const count = await commentsCollection.estimatedDocumentCount();
+  res.json({ count });
+});
+
+// Count all users
+app.get("/users/count", async (req, res) => {
+  const count = await usersCollection.estimatedDocumentCount();
+  res.json({ count });
+});
+
+app.post("/tags", async (req, res) => {
+  const { name } = req.body;
+
+  if (!name) {
+    return res.status(400).json({ message: "Tag name is required" });
+  }
+
+  const existing = await tagsCollection.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
+  if (existing) {
+    return res.status(409).json({ message: "Tag already exists" });
+  }
+
+  const result = await tagsCollection.insertOne({ name });
+  res.status(201).json({ message: "Tag added", insertedId: result.insertedId });
+});
+
 
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
