@@ -980,15 +980,7 @@ app.get("/users/count", async (req, res) => {
 // });
 
 // // Get all tags
-// app.get("/tags", async (req, res) => {
-//   try {
-//     const tags = await tagsCollection.find().toArray();
-//     res.status(200).json(tags);
-//   } catch (error) {
-//     console.error("Failed to fetch tags:", error);
-//     res.status(500).json({ error: "Internal Server Error" });
-//   }
-// });
+gi
 
 // // Add new tag (case-insensitive check)
 // app.post("/tags", async (req, res) => {
