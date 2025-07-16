@@ -926,21 +926,97 @@ app.get("/users/count", async (req, res) => {
   res.json({ count });
 });
 
-app.post("/tags", async (req, res) => {
-  const { name } = req.body;
 
-  if (!name) {
-    return res.status(400).json({ message: "Tag name is required" });
-  }
+// ****-----*****
 
-  const existing = await tagsCollection.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
-  if (existing) {
-    return res.status(409).json({ message: "Tag already exists" });
-  }
+// // Get admin profile info
+// app.get("/auth/me", async (req, res) => {
+//   const email = req.query.email;
+//   if (!email) {
+//     return res.status(400).json({ message: "Email is required" });
+//   }
+//   try {
+//     const user = await usersCollection.findOne({ email });
+//     if (!user) return res.status(404).json({ message: "User not found" });
 
-  const result = await tagsCollection.insertOne({ name });
-  res.status(201).json({ message: "Tag added", insertedId: result.insertedId });
-});
+//     res.json({
+//       name: user.name || "Admin",
+//       email: user.email,
+//       image: user.image || "",
+//     });
+//   } catch {
+//     res.status(500).json({ message: "Internal Server Error" });
+//   }
+// });
+
+// // Count all posts
+// app.get("/posts/count", async (req, res) => {
+//   try {
+//     const count = await postsCollection.countDocuments();
+//     res.json({ count });
+//   } catch {
+//     res.status(500).json({ error: "Failed to get post count" });
+//   }
+// });
+
+// // Count all comments
+// app.get("/comments/count", async (req, res) => {
+//   try {
+//     const count = await commentsCollection.countDocuments();
+//     res.json({ count });
+//   } catch {
+//     res.status(500).json({ error: "Failed to get comment count" });
+//   }
+// });
+
+// // Count all users
+// app.get("/users/count", async (req, res) => {
+//   try {
+//     const count = await usersCollection.countDocuments();
+//     res.json({ count });
+//   } catch {
+//     res.status(500).json({ error: "Failed to get user count" });
+//   }
+// });
+
+// // Get all tags
+// app.get("/tags", async (req, res) => {
+//   try {
+//     const tags = await tagsCollection.find().toArray();
+//     res.status(200).json(tags);
+//   } catch (error) {
+//     console.error("Failed to fetch tags:", error);
+//     res.status(500).json({ error: "Internal Server Error" });
+//   }
+// });
+
+// // Add new tag (case-insensitive check)
+// app.post("/tags", async (req, res) => {
+//   try {
+//     const { name } = req.body;
+
+//     if (!name || typeof name !== "string") {
+//       return res.status(400).json({ message: "Tag name is required" });
+//     }
+
+//     const existing = await tagsCollection.findOne({
+//       name: { $regex: new RegExp(`^${name}$`, "i") },
+//     });
+
+//     if (existing) {
+//       return res.status(409).json({ message: "Tag already exists" });
+//     }
+
+//     const result = await tagsCollection.insertOne({ name });
+//     res.status(201).json({
+//       message: "Tag added successfully",
+//       insertedId: result.insertedId,
+//     });
+//   } catch (error) {
+//     console.error("Failed to add tag:", error);
+//     res.status(500).json({ message: "Internal Server Error" });
+//   }
+// });
 
 
     // ✅ MongoDB Connected
