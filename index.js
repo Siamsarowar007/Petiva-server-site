@@ -1,10 +1,8 @@
-//  Dependencies
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const Stripe = require("stripe");
-// const { registerMembershipEndpoints } = require("./membership");
 const { registerMembershipEndpoints } = require("./membership");
 //  Config
 dotenv.config();
@@ -247,7 +245,7 @@ async function run() {
       }
     });
 
-    // ✅ Announcements
+    //  Announcements
 
     // GET /announcements - fetch all announcements sorted by createdAt desc
     app.get("/announcements", async (req, res) => {
@@ -935,28 +933,8 @@ app.get("/users/count", async (req, res) => {
 
 
 
-// *******
+// Payment and Membership
 
-// app.get("/api/membership/me", async (req, res) => {
-//   const userEmail = req.query.email || req.user?.email;
-//   if (!userEmail) {
-//     return res.status(401).json({ message: "Unauthorized. Please login." });
-//   }
-
-//   try {
-//     const user = await usersCollection.findOne({ email: userEmail });
-//     if (!user) return res.status(404).json({ message: "User not found" });
-
-//     const membership = user.membership || null;
-//     res.json({ membership });
-//   } catch (err) {
-//     console.error("membership/me error:", err);
-//     res.status(500).json({ message: "Server error" });
-//   }
-// });
-
-
- 
 app.get("/api/membership/me", async (req, res) => {
   const userEmail = req.query.email || req.user?.email;
   if (!userEmail) {
@@ -978,7 +956,7 @@ app.get("/api/membership/me", async (req, res) => {
       });
     }
 
-    // পুরনো ডাটায় membership শুধু string হলে
+    //  membership  string 
     let membership = user.membership;
     if (!membership || typeof membership !== "object") {
       membership = {
@@ -1007,7 +985,7 @@ app.post("/api/membership/create-payment-intent", async (req, res) => {
       return res.status(400).json({ error: "Invalid package name" });
     }
 
-    const amount = PLAN_MAP[plan].stripeAmount; // Stripe minor unit (poisha / cents)
+    const amount = PLAN_MAP[plan].stripeAmount; 
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount,
@@ -1023,55 +1001,6 @@ app.post("/api/membership/create-payment-intent", async (req, res) => {
   }
 });
 
-// app.post("/api/membership/payments", async (req, res) => {
-//   try {
-//     const { email, packageName, transactionId, price } = req.body;
-//     if (!email || !packageName || !transactionId) {
-//       return res.status(400).json({ message: "Missing fields." });
-//     }
-
-//     // যদি price না আসে, packageName দিয়ে set করো
-//     let amount = price;
-//     if (!amount) {
-//       if (packageName === "Silver") amount = 800;
-//       else if (packageName === "Gold") amount = 1500;
-//       else if (packageName === "Platinum") amount = 2000;
-//       else amount = 0;
-//     }
-
-//     // ইউজার আপডেট করো
-//     await usersCollection.updateOne(
-//       { email },
-//       {
-//         $set: {
-//           membership: packageName,
-//           badge: packageName,
-//           updatedAt: new Date(),
-//         },
-//       }
-//     );
-
-//     // পেমেন্ট সেভ করো
-//     const doc = {
-//       email,
-//       packageName,
-//       price: amount,
-//       transactionId,
-//       method: "Stripe",
-//       status: "success",
-//       createdAt: new Date(),
-//     };
-//     const result = await paymentsCollection.insertOne(doc);
-
-//     res.json({ message: "Membership upgraded", insertedId: result.insertedId });
-//   } catch (err) {
-//     console.error("membership/payments error:", err);
-//     res.status(500).json({ message: "Failed to save payment" });
-//   }
-// });
-
-
-
 
 app.post("/api/membership/payments", async (req, res) => {
   try {
@@ -1085,21 +1014,21 @@ app.post("/api/membership/payments", async (req, res) => {
       return res.status(400).json({ message: "Invalid plan." });
     }
 
-    // ক্লায়েন্ট থেকে string এলে পরিষ্কার করো (সংখ্যা বের করে)
+  
     if (typeof price === "string") {
       const m = price.match(/\d+/);
       price = m ? Number(m[0]) : undefined;
     }
-    // না থাকলে config থেকে
+    
     if (price == null) {
       price = PLAN_MAP[plan].displayPrice; // ৳
     }
 
-    // মেয়াদ = ৩০ দিন (প্রয়োজনে env থেকে)
+    // membership expired 30 days
     const startDate = new Date();
     const endDate = addDays(startDate, 30);
 
-    // ইউজার ডকে অবজেক্ট আকারে membership সেভ
+ 
     await usersCollection.updateOne(
       { email },
       {
@@ -1111,17 +1040,17 @@ app.post("/api/membership/payments", async (req, res) => {
             endDate,
             autoRenew: false,
           },
-          badge: plan,        // চাইলে আলাদা লজিক
+          badge: plan,       
           updatedAt: new Date(),
         },
       }
     );
 
-    // পেমেন্ট হিস্টরি (শুধু paid)
+    // payment history paid)
     const doc = {
       email,
       plan,
-      price,              // human ৳ amount
+      price,            
       transactionId,
       method: "Stripe",
       status: "success",
@@ -1134,85 +1063,14 @@ app.post("/api/membership/payments", async (req, res) => {
     res.json({
       message: "Membership upgraded",
       insertedId: result.insertedId,
-      membership: doc, // চাইলে ক্লায়েন্টে পাঠাও
+      membership: doc, 
     });
   } catch (err) {
     console.error("membership/payments error:", err);
     res.status(500).json({ message: "Failed to save payment" });
   }
 });
-
-
-
-
-// app.get("/api/membership/me", async (req, res) => {
-//   const userEmail = req.query.email || req.user?.email;
-//   if (!userEmail) {
-//     return res.status(401).json({ message: "Unauthorized. Please login." });
-//   }
-
-//   try {
-//     const user = await usersCollection.findOne({ email: userEmail });
-//     if (!user) return res.status(404).json({ message: "User not found" });
-
-//     let membership = null;
-//     if (user.membership && typeof user.membership === "object" && user.membership.plan) {
-//       membership = user.membership;
-//     }
-
-//     // পুরনো ডাটায় শুধু string থাকলে Bronze ধরে নাও
-//     if (!membership) {
-//       membership = {
-//         plan: "Bronze",
-//         status: "active",
-//         startDate: null,
-//         endDate: null,
-//         autoRenew: false,
-//       };
-//     }
-
-//     res.json({ membership });
-//   } catch (err) {
-//     console.error("membership/me error:", err);
-//     res.status(500).json({ message: "Server error" });
-//   }
-// });
-
-// app.get("/api/membership/status", async (req, res) => {
-//   const email = req.query.email;
-//   if (!email) return res.status(400).json({ message: "email required" });
-
-//   const user = await usersCollection.findOne({ email });
-//   let membership = user?.membership || null;
-
-//   if (membership && typeof membership === "string") {
-//     membership = {
-//       plan: membership,
-//       status: "active",
-//       startDate: null,
-//       endDate: null,
-//       autoRenew: false,
-//     };
-//   }
-
-//   if (!membership) {
-//     membership = {
-//       plan: "Bronze",
-//       status: "active",
-//       startDate: null,
-//       endDate: null,
-//       autoRenew: false,
-//     };
-//   }
-
-//   const { PLAN_CAPS } = require("./membershipConfig");
-//   const caps = PLAN_CAPS[membership.plan] || PLAN_CAPS.Bronze;
-
-//   res.json({ membership, caps });
-// });
-
-
-
+// Payment and Membership end
 
 
     // ✅ MongoDB Connected
