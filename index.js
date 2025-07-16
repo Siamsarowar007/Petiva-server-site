@@ -3,7 +3,9 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
-
+const Stripe = require("stripe");
+// const { registerMembershipEndpoints } = require("./membership");
+const { registerMembershipEndpoints } = require("./membership");
 //  Config
 dotenv.config();
 const app = express();
@@ -12,6 +14,9 @@ const port = process.env.PORT || 5000;
 //  Middleware
 app.use(cors());
 app.use(express.json());
+
+// --- Stripe --
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 //  MongoDB Connection URI
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.soctnyt.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
@@ -33,8 +38,9 @@ async function run() {
     const reportsCollection = db.collection("reports");
     const announcementsCollection = db.collection("announcements");
     const tagsCollection = db.collection("tags");
+    const paymentsCollection = db.collection("payments");
 
-
+ registerMembershipEndpoints(app, { usersCollection, paymentsCollection, stripe });
     // Save user to database on registration
     app.post("/users", async (req, res) => {
       try {
@@ -980,7 +986,7 @@ app.get("/users/count", async (req, res) => {
 // });
 
 // // Get all tags
-gi
+
 
 // // Add new tag (case-insensitive check)
 // app.post("/tags", async (req, res) => {
@@ -1009,6 +1015,96 @@ gi
 //     res.status(500).json({ message: "Internal Server Error" });
 //   }
 // });
+
+
+
+// ---  Stripe  ---
+app.post('/api/membership/create-payment-intent', async (req, res) => {
+  const { packageName } = req.body;
+
+ 
+
+  try {
+    let amount = 0;
+    if (packageName === 'Silver') amount = 80000; 
+    else if (packageName === 'Gold') amount = 150000;
+    else if (packageName === 'Platinum') amount = 200000;
+    else {
+      return res.status(400).json({ error: 'Invalid package name' });
+    }
+
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount,
+      currency: 'bdt', 
+      payment_method_types: ['card'],
+    });
+
+    res.json({ clientSecret: paymentIntent.client_secret });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/membership/payments", async (req, res) => {
+  try {
+    const { email, packageName, transactionId } = req.body;
+    if (!email || !packageName || !transactionId) {
+      return res.status(400).json({ message: "Missing fields." });
+    }
+
+    // ইউজার আপডেট
+    await usersCollection.updateOne(
+      { email },
+      {
+        $set: {
+          membership: packageName,
+          badge: packageName,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    // পেমেন্ট সেভ
+    const doc = {
+      email,
+      packageName,
+      transactionId,
+      method: "Stripe",
+      status: "success",
+      createdAt: new Date(),
+    };
+    const result = await paymentsCollection.insertOne(doc);
+
+    res.json({ message: "Membership upgraded", insertedId: result.insertedId });
+  } catch (err) {
+    console.error("membership/payments error:", err);
+    res.status(500).json({ message: "Failed to save payment" });
+  }
+});
+
+const membershipRouter = require("./membershipRouter");
+app.use("/api/membership", membershipRouter);
+
+
+app.get("/api/membership/status", async (req, res) => {
+  const email = req.query.email;
+  if (!email) return res.status(400).json({ message: "email required" });
+  const user = await usersCollection.findOne({ email });
+
+  const membership = user?.membership || {
+    plan: "Bronze",
+    status: "active",
+    startDate: null,
+    endDate: null,
+    autoRenew: false,
+  };
+
+  const { PLAN_CAPS } = require("./membershipConfig");
+  const caps = PLAN_CAPS[membership.plan] || PLAN_CAPS.Bronze;
+
+  res.json({ membership, caps });
+});
 
 
     // ✅ MongoDB Connected
