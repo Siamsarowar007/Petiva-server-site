@@ -4,6 +4,8 @@ const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const Stripe = require("stripe");
 const { registerMembershipEndpoints } = require("./membership");
+
+
 //  Config
 dotenv.config();
 const app = express();
@@ -81,6 +83,21 @@ async function run() {
       } catch (error) {
         console.error("Save user error:", error);
         res.status(500).json({ message: "Failed to save user" });
+      }
+    });
+      // Get payment history for a user
+        app.get('/api/payments', async (req, res) => {
+      const userEmail = req.query.email;
+      if (!userEmail) {
+        return res.status(400).send({ message: "Email parameter is required." });
+      }
+      try {
+        // Find all payments for the given email, sorted by creation date descending
+        const payments = await paymentsCollection.find({ email: userEmail }).sort({ createdAt: -1 }).toArray();
+        res.send(payments);
+      } catch (error) {
+        console.error("Error fetching payment history:", error);
+        res.status(500).send({ message: "Internal server error." });
       }
     });
 
@@ -515,6 +532,91 @@ async function run() {
       }
     });
 
+
+
+    // *******
+    // Example backend PATCH route (in your Express app.js/index.js)
+app.patch("/users/:email", async (req, res) => {
+    const email = req.params.email;
+    const updateData = req.body; 
+
+    try {
+        const result = await usersCollection.updateOne(
+            { email: email },
+            { $set: updateData },
+            { upsert: true } 
+        );
+        if (result.matchedCount === 0 && result.upsertedCount === 0) {
+            return res.status(404).json({ message: "User not found or no changes made." });
+        }
+        res.json({ message: "Profile updated successfully!" });
+    } catch (err) {
+        console.error("Update user profile error:", err);
+        res.status(500).json({ message: "Failed to update profile." });
+        
+    }
+});
+
+
+
+app.patch("/users/:email", async (req, res) => {
+  const email = req.params.email;
+  const updateData = req.body; 
+
+  if (updateData._id) {
+    delete updateData._id;
+  }
+  
+  if (updateData.displayName) { 
+      delete updateData.displayName;
+  }
+  if (updateData.photoURL) { 
+      delete updateData.photoURL;
+  }
+  if (updateData.email) { 
+      delete updateData.email;
+  }
+
+  try {
+    const result = await usersCollection.updateOne(
+      { email: email },
+      { $set: updateData }
+    );
+
+    if (result.matchedCount === 0) {
+    
+      return res.status(404).json({ message: "User not found in database." });
+    }
+
+    res.json({ message: "Profile updated successfully!", modifiedCount: result.modifiedCount });
+  } catch (err) {
+    console.error("Error updating user profile in DB:", err);
+    res.status(500).json({ message: "Failed to update profile in database." });
+  }
+});
+
+
+
+app.get("/users/:email", async (req, res) => {
+    const email = req.params.email;
+
+    try {
+        const user = await usersCollection.findOne({ email }); // This should retrieve all fields from your usersCollection
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        res.json(user); // Send back the entire user object from your DB
+    } catch (err) {
+        console.error("Fetch user error:", err);
+        res.status(500).json({ message: "Failed to fetch user" });
+    }
+});
+
+
+    // *******
+
+
+
     // 1. Get users with optional server-side username search (by name)
     app.get("/users", async (req, res) => {
       try {
@@ -644,7 +746,7 @@ async function run() {
       }
     });
 
-    // 8. (Optional) Warn / Block user by email - example endpoints
+    // 8.  Warn / Block user by email - example endpoints
     app.patch("/users/warn/:email", async (req, res) => {
       try {
         const email = req.params.email;
@@ -1023,7 +1125,7 @@ app.post("/api/membership/payments", async (req, res) => {
     }
     
     if (price == null) {
-      price = PLAN_MAP[plan].displayPrice; // ৳
+      price = PLAN_MAP[plan].displayPrice; 
     }
 
     // membership expired 30 days
@@ -1074,7 +1176,7 @@ app.post("/api/membership/payments", async (req, res) => {
 });
 // Payment and Membership end
 
-// ✅ GET সব ট্যাগ (public)
+// ✅ GET all tag (public)
 app.get("/tags", async (_req, res) => {
   try {
     const tags = await tagsCollection.find({}).sort({ name: 1 }).toArray();
@@ -1085,7 +1187,7 @@ app.get("/tags", async (_req, res) => {
   }
 });
 
-// ✅ POST নতুন ট্যাগ (admin only)
+// ✅ POST new tag (admin only)
 app.post("/tags", requireAdmin, async (req, res) => {
   try {
     const { name } = req.body;
@@ -1117,7 +1219,7 @@ app.post("/tags", requireAdmin, async (req, res) => {
   }
 });
 
-// ✅ DELETE ট্যাগ (admin only)
+// ✅ DELETE tag(admin only)
 app.delete("/tags/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
@@ -1139,6 +1241,42 @@ app.delete("/tags/:id", requireAdmin, async (req, res) => {
 
 
 // *****Tag end
+
+app.get("/users", async (req, res) => { 
+    try {
+        const search = req.query.search || "";
+        const showBanned = req.query.banned === "true";
+        const role = req.query.role || "All";
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+
+        const query = {
+            ...(search && {
+                $or: [
+                    { name: { $regex: search, $options: "i" } },
+                    { email: { $regex: search, $options: "i" } },
+                ],
+            }),
+            ...(showBanned ? {} : { status: { $ne: "Banned" } }),
+            ...(role !== "All" ? { role: role.toLowerCase() } : {}),
+        };
+
+        const usersList = await usersCollection 
+            .find(query)
+            .sort({ created_at: -1 })
+            .skip(skip)
+            .limit(limit)
+            .toArray();
+
+        const total = await usersCollection.countDocuments(query); 
+        res.send({ users: usersList, total });
+    } catch (error) {
+        console.error("GET /users error:", error); 
+        res.status(500).json({ message: "Server error fetching users" });
+    }
+});
+
 
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
