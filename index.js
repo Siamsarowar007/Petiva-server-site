@@ -99,6 +99,8 @@ async function run() {
       }
     });
 
+
+
     // ✅ Get All Posts (Newest First)
     app.get("/all-posts", async (req, res) => {
       try {
@@ -245,7 +247,7 @@ async function run() {
       }
     });
 
-    //  Announcements
+    //**** */  Announcements ***
 
     // GET /announcements - fetch all announcements sorted by createdAt desc
     app.get("/announcements", async (req, res) => {
@@ -1072,6 +1074,71 @@ app.post("/api/membership/payments", async (req, res) => {
 });
 // Payment and Membership end
 
+// ✅ GET সব ট্যাগ (public)
+app.get("/tags", async (_req, res) => {
+  try {
+    const tags = await tagsCollection.find({}).sort({ name: 1 }).toArray();
+    res.json(tags);
+  } catch (err) {
+    console.error("GET /tags error:", err);
+    res.status(500).json({ message: "Failed to load tags" });
+  }
+});
+
+// ✅ POST নতুন ট্যাগ (admin only)
+app.post("/tags", requireAdmin, async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name?.trim()) {
+      return res.status(400).json({ message: "Tag name required" });
+    }
+
+    const clean = name.trim();
+    const slug = slugify(clean);
+
+    // Duplicate check
+    const exists = await tagsCollection.findOne({ slug });
+    if (exists) {
+      return res.status(409).json({ message: "Tag already exists" });
+    }
+
+    const doc = {
+      name: clean,
+      slug,
+      createdAt: new Date(),
+      createdBy: req.user?.email || "system",
+    };
+
+    const result = await tagsCollection.insertOne(doc);
+    res.status(201).json({ ...doc, _id: result.insertedId });
+  } catch (err) {
+    console.error("POST /tags error:", err);
+    res.status(500).json({ message: "Failed to add tag" });
+  }
+});
+
+// ✅ DELETE ট্যাগ (admin only)
+app.delete("/tags/:id", requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid tag ID" });
+    }
+
+    const result = await tagsCollection.deleteOne({ _id: new ObjectId(id) });
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Tag not found" });
+    }
+
+    res.json({ message: "Tag deleted", deletedId: id });
+  } catch (err) {
+    console.error("DELETE /tags/:id error:", err);
+    res.status(500).json({ message: "Failed to delete tag" });
+  }
+});
+
+
+// *****Tag end
 
     // ✅ MongoDB Connected
     await client.db("admin").command({ ping: 1 });
