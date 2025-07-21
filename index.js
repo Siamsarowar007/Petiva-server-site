@@ -15,6 +15,25 @@ const port = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
+const admin = require("firebase-admin");
+
+
+const decodedKey = Buffer.from(process.env.FB_SERVICE_KEY, 'base64').toString('utf8');
+const serviceAccount = JSON.parse(decodedKey);
+
+const requireAdmin = (req, res, next) => {
+  if (req.decoded?.role !== "admin") {
+    return res.status(403).send({ message: "Admin access required" });
+  }
+  next();
+};
+
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+
 // --- Stripe --
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -30,7 +49,7 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    await client.connect();
+    // await client.connect();
     const db = client.db("petiva_user");
     const usersCollection = db.collection("users");
     const postsCollection = db.collection("posts");
@@ -39,6 +58,37 @@ async function run() {
     const announcementsCollection = db.collection("announcements");
     const tagsCollection = db.collection("tags");
     const paymentsCollection = db.collection("payments");
+
+
+    // costommiddlewere
+
+    // verify firebase access token
+const verifyFirebaseToken = async (req, res, next) => {
+  const authHeader = req.headers?.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).send({ message: "unAuthorized access" });
+  }
+  const token = authHeader.split(" ")[1];
+  try {
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.decoded = decoded;
+    next();
+  } catch (error) {
+    return res.status(401).send({ message: "unAuthorized access"});
+  }
+  next();
+};
+
+//  veriFyAdmin access token
+
+const veriFyAdmin =async (req , res , next)=>{
+  const email = req.decoded.email;
+  const query ={email }
+  const user = await usersCollection.findOne(query);
+  if(!user || user.role !== 'admin'){
+    return res.status(403).send({message: 'forbidden access'})
+  }
+}
 
  registerMembershipEndpoints(app, { usersCollection, paymentsCollection, stripe });
     // Save user to database on registration
@@ -92,7 +142,7 @@ async function run() {
         return res.status(400).send({ message: "Email parameter is required." });
       }
       try {
-        // Find all payments for the given email, sorted by creation date descending
+        
         const payments = await paymentsCollection.find({ email: userEmail }).sort({ createdAt: -1 }).toArray();
         res.send(payments);
       } catch (error) {
@@ -101,7 +151,7 @@ async function run() {
       }
     });
 
-    // ✅ Add Post
+    //  Add Post
     app.post("/posts", async (req, res) => {
       try {
         const post = req.body;
@@ -118,7 +168,7 @@ async function run() {
 
 
 
-    // ✅ Get All Posts (Newest First)
+    // Get All Posts (Newest First)
     app.get("/all-posts", async (req, res) => {
       try {
         const posts = await postsCollection
@@ -132,7 +182,7 @@ async function run() {
       }
     });
 
-    // ✅ Search Posts by Tag
+    //  Search Posts by Tag
     app.get("/posts/search", async (req, res) => {
       const tag = req.query.tag;
       if (!tag)
@@ -150,7 +200,7 @@ async function run() {
       }
     });
 
-    // ✅ Count Posts by Author Email
+    // Count Posts by Author Email
     app.get("/posts/count", async (req, res) => {
       const email = req.query.email;
       if (!email) return res.status(400).json({ message: "Email is missing" });
@@ -166,7 +216,7 @@ async function run() {
       }
     });
 
-    // ✅ Get Recent Posts by Email with Limit
+    //  Get Recent Posts by Email with Limit
 
     app.get("/recent", async (req, res) => {
       const email = req.query.email;
@@ -186,7 +236,7 @@ async function run() {
       }
     });
 
-    // ✅ Get All Posts by Author Email
+    //  Get All Posts by Author Email
     app.get("/posts", async (req, res) => {
       const authorEmail = req.query.authorEmail;
       if (!authorEmail)
@@ -204,7 +254,7 @@ async function run() {
       }
     });
 
-    // ✅ Get Post by ID
+    //  Get Post by ID
     app.get("/posts/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -221,7 +271,7 @@ async function run() {
       }
     });
 
-    // ✅ Delete Post by ID
+    //  Delete Post by ID
     app.delete("/posts/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -241,7 +291,7 @@ async function run() {
       }
     });
 
-    // ✅ Update/Edit a Post by ID
+    // Update/Edit a Post by ID
     app.patch("/posts/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -267,7 +317,7 @@ async function run() {
     //**** */  Announcements ***
 
     // GET /announcements - fetch all announcements sorted by createdAt desc
-    app.get("/announcements", async (req, res) => {
+    app.get("/announcements",verifyFirebaseToken,veriFyAdmin, async (req, res) => {
       try {
         const announcements = await announcementsCollection
           .find({})
@@ -296,7 +346,7 @@ async function run() {
 
         const newAnnouncement = {
           authorName,
-          authorImage: authorImage || "", // optional
+          authorImage: authorImage || "", 
           title,
           description,
           createdAt: createdAt ? new Date(createdAt) : new Date(),
@@ -313,7 +363,7 @@ async function run() {
       }
     });
 
-    // DELETE /announcements/:id - delete announcement by id
+    // DELETE /announcements/:id 
     app.delete("/announcements/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -336,7 +386,7 @@ async function run() {
       }
     });
 
-    // PUT /announcements/:id - update announcement by id
+    // PUT /announcements/:id 
     app.put("/announcements/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -450,7 +500,26 @@ async function run() {
 
     // ***like comment end **
 
-    // ✅ Get total posts and comments for a user
+    // Get user role by email
+
+    app.get('/user/:email/role', async (req ,res)=>{
+      try{
+        const email = req.params.email;
+        if (!email){
+          return res.status(400).send({message: 'Email is required'});
+        }
+        const user = await usersCollection.findOne({email});
+        if(!user){
+          return res.status(404).send({ message: 'User not found'});
+        }
+        res.send({role: user.role || 'user'});
+      } catch (error){
+        console.error('Error getting user role:', error);
+        res.status(500).send({ message: 'Failed to get role'})
+      }
+    });
+
+    //  Get total posts and comments for a user
     app.get("/user-stats", async (req, res) => {
       const email = req.query.email;
       if (!email) return res.status(400).json({ message: "Email is required" });
@@ -470,7 +539,7 @@ async function run() {
       }
     });
 
-    // ✅ Get user by email (to get joinedAt date)
+    //  Get user by email (to get joinedAt date)
     app.get("/users/:email", async (req, res) => {
       const email = req.params.email;
 
@@ -485,7 +554,7 @@ async function run() {
         res.status(500).json({ message: "Failed to fetch user" });
       }
     });
-    // ✅ Create user with joinedAt date
+    //  Create user with joinedAt date
     app.post("/users", async (req, res) => {
       try {
         const user = req.body;
@@ -535,6 +604,7 @@ async function run() {
 
 
     // *******
+
     // Example backend PATCH route (in your Express app.js/index.js)
 app.patch("/users/:email", async (req, res) => {
     const email = req.params.email;
@@ -601,11 +671,11 @@ app.get("/users/:email", async (req, res) => {
     const email = req.params.email;
 
     try {
-        const user = await usersCollection.findOne({ email }); // This should retrieve all fields from your usersCollection
+        const user = await usersCollection.findOne({ email }); 
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
-        res.json(user); // Send back the entire user object from your DB
+        res.json(user); 
     } catch (err) {
         console.error("Fetch user error:", err);
         res.status(500).json({ message: "Failed to fetch user" });
@@ -617,7 +687,7 @@ app.get("/users/:email", async (req, res) => {
 
 
 
-    // 1. Get users with optional server-side username search (by name)
+    // 1. Get users with optional server-side username search
     app.get("/users", async (req, res) => {
       try {
         const search = req.query.search || "";
@@ -648,7 +718,7 @@ app.get("/users/:email", async (req, res) => {
       }
     });
 
-    // 3. Get all comments (for CommentManage)
+    // 3. Get all comments for CommentManage
     app.get("/comments/all", async (req, res) => {
       try {
         const comments = await commentsCollection
@@ -682,8 +752,9 @@ app.get("/users/:email", async (req, res) => {
       }
     });
 
-    // 5. Reported Comments / Activities - get all reports
-    app.get("/reports", async (req, res) => {
+    // 5. Reported Comments / Activities
+    
+    app.get("/reports",verifyFirebaseToken,async (req, res) => {
       try {
         const reports = await reportsCollection
           .find()
@@ -716,7 +787,7 @@ app.get("/users/:email", async (req, res) => {
       }
     });
 
-    // 7. Update a report - for example mark resolved or warn user
+    // 7. Update a report 
     app.patch("/reports/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -746,7 +817,7 @@ app.get("/users/:email", async (req, res) => {
       }
     });
 
-    // 8.  Warn / Block user by email - example endpoints
+    // 8.  Warn / Block user by email 
     app.patch("/users/warn/:email", async (req, res) => {
       try {
         const email = req.params.email;
@@ -880,7 +951,7 @@ app.patch("/users/unlock/:id", async (req, res) => {
   res.send(result);
 });
 
-// Activity log
+
 app.get("/users/activity/:id", async (req, res) => {
   const id = req.params.id;
   const user = await usersCollection.findOne(
@@ -936,7 +1007,7 @@ app.post("/comments/report", async (req, res) => {
   res.status(201).json({ message: "Report submitted", id: result.insertedId });
 });
 
-    // ১. GET /reports - 
+    //  GET /reports - 
 app.get("/reports", async (req, res) => {
   try {
     const reports = await reportsCollection.find({}).toArray();
@@ -955,7 +1026,7 @@ const { ObjectId } = require("mongodb");
 app.delete("/comments/:commentId", async (req, res) => {
   const { commentId } = req.params;
 
-  // ObjectId validation
+ 
   if (!ObjectId.isValid(commentId)) {
     return res.status(400).json({ message: "Invalid comment ID." });
   }
@@ -976,7 +1047,7 @@ app.delete("/comments/:commentId", async (req, res) => {
   }
 });
 
-// ৩. PATCH /users/ban-by-email/:email - 
+//  PATCH /users/ban-by-email/:email - 
 
 app.patch("/users/ban-by-email/:email", async (req, res) => {
   const { email } = req.params;
@@ -1048,7 +1119,7 @@ app.get("/api/membership/me", async (req, res) => {
   try {
     const user = await usersCollection.findOne({ email: userEmail });
     if (!user) {
-      // fallback → Bronze
+      
       return res.json({
         membership: {
           plan: "Bronze",
@@ -1176,7 +1247,7 @@ app.post("/api/membership/payments", async (req, res) => {
 });
 // Payment and Membership end
 
-// ✅ GET all tag (public)
+//  GET all tag (public)
 app.get("/tags", async (_req, res) => {
   try {
     const tags = await tagsCollection.find({}).sort({ name: 1 }).toArray();
@@ -1187,7 +1258,7 @@ app.get("/tags", async (_req, res) => {
   }
 });
 
-// ✅ POST new tag (admin only)
+//  POST new tag (admin only)
 app.post("/tags", requireAdmin, async (req, res) => {
   try {
     const { name } = req.body;
@@ -1219,7 +1290,7 @@ app.post("/tags", requireAdmin, async (req, res) => {
   }
 });
 
-// ✅ DELETE tag(admin only)
+//  DELETE tag(admin only)
 app.delete("/tags/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
@@ -1238,7 +1309,6 @@ app.delete("/tags/:id", requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Failed to delete tag" });
   }
 });
-
 
 // *****Tag end
 
@@ -1277,14 +1347,14 @@ app.get("/users", async (req, res) => {
     }
 });
 
-
-    // ✅ MongoDB Connected
-    await client.db("admin").command({ ping: 1 });
-    console.log("Connected to MongoDB");
+    //  MongoDB Connected
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("Connected to MongoDB");
   } catch (error) {
     console.error("MongoDB connection error:", error);
   }
 }
+
 
 run().catch(console.dir);
 
