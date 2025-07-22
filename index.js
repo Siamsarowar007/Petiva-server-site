@@ -60,7 +60,7 @@ async function run() {
     const paymentsCollection = db.collection("payments");
 
 
-    // costommiddlewere
+    // customMiddlewere
 
     // verify firebase access token
 const verifyFirebaseToken = async (req, res, next) => {
@@ -74,13 +74,12 @@ const verifyFirebaseToken = async (req, res, next) => {
     req.decoded = decoded;
     next();
   } catch (error) {
-    return res.status(401).send({ message: "unAuthorized access"});
+    return res.status(401).send({ message: "unAuthorized access"
+});
   }
-  next();
 };
 
-//  veriFyAdmin access token
-
+ // verify Admin access token
 const veriFyAdmin =async (req , res , next)=>{
   const email = req.decoded.email;
   const query ={email }
@@ -89,6 +88,8 @@ const veriFyAdmin =async (req , res , next)=>{
     return res.status(403).send({message: 'forbidden access'})
   }
 }
+
+
 
  registerMembershipEndpoints(app, { usersCollection, paymentsCollection, stripe });
     // Save user to database on registration
@@ -218,7 +219,7 @@ const veriFyAdmin =async (req , res , next)=>{
 
     //  Get Recent Posts by Email with Limit
 
-    app.get("/recent", async (req, res) => {
+    app.get("/recent",verifyFirebaseToken, async (req, res) => {
       const email = req.query.email;
       const limit = parseInt(req.query.limit) || 3;
       if (!email) return res.status(400).json({ message: "Email is required" });
@@ -237,7 +238,7 @@ const veriFyAdmin =async (req , res , next)=>{
     });
 
     //  Get All Posts by Author Email
-    app.get("/posts", async (req, res) => {
+    app.get("/posts",verifyFirebaseToken, async (req, res) => {
       const authorEmail = req.query.authorEmail;
       if (!authorEmail)
         return res.status(400).json({ message: "authorEmail is required" });
@@ -255,7 +256,7 @@ const veriFyAdmin =async (req , res , next)=>{
     });
 
     //  Get Post by ID
-    app.get("/posts/:id", async (req, res) => {
+    app.get("/posts/:id",verifyFirebaseToken, async (req, res) => {
       try {
         const id = req.params.id;
         if (!ObjectId.isValid(id))
@@ -317,7 +318,7 @@ const veriFyAdmin =async (req , res , next)=>{
     //**** */  Announcements ***
 
     // GET /announcements - fetch all announcements sorted by createdAt desc
-    app.get("/announcements",verifyFirebaseToken,veriFyAdmin, async (req, res) => {
+    app.get("/announcements", async (req, res) => {
       try {
         const announcements = await announcementsCollection
           .find({})
@@ -520,7 +521,7 @@ const veriFyAdmin =async (req , res , next)=>{
     });
 
     //  Get total posts and comments for a user
-    app.get("/user-stats", async (req, res) => {
+    app.get("/user-stats",verifyFirebaseToken, async (req, res) => {
       const email = req.query.email;
       if (!email) return res.status(400).json({ message: "Email is required" });
 
@@ -688,7 +689,7 @@ app.get("/users/:email", async (req, res) => {
 
 
     // 1. Get users with optional server-side username search
-    app.get("/users", async (req, res) => {
+    app.get("/users",verifyFirebaseToken, async (req, res) => {
       try {
         const search = req.query.search || "";
         const query = search ? { name: { $regex: search, $options: "i" } } : {};
@@ -754,7 +755,7 @@ app.get("/users/:email", async (req, res) => {
 
     // 5. Reported Comments / Activities
     
-    app.get("/reports",verifyFirebaseToken,async (req, res) => {
+    app.get("/reports",verifyFirebaseToken, async (req, res) => {
       try {
         const reports = await reportsCollection
           .find()
@@ -892,7 +893,7 @@ app.get("/users/:email", async (req, res) => {
     });
 
     // Make Admin
-app.patch("/users/admin/:id", async (req, res) => {
+app.patch("/users/admin/:id",verifyFirebaseToken, async (req, res) => {
   const id = req.params.id;
   const result = await usersCollection.updateOne(
     { _id: new ObjectId(id) },
