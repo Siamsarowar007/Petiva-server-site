@@ -1086,6 +1086,8 @@ app.get("/auth/me", async (req, res) => {
     email: user.email,
     image: user.image || "",
   });
+
+
 });
 
 // Count all posts
